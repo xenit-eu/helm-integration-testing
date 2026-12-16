@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.contentgrid.helm.HelmResult;
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
@@ -40,6 +42,28 @@ class CommandExecutorTest {
     }
 
     @Test
+    void saturatesPathologicallyLargeTimeouts() {
+        var executor = new FixtureExecutor();
+
+        assertThat(executor.run(Duration.ofDays(365L * 300), "ok", List.of()))
+                .isEqualTo(new HelmResult(0, "ok\n", ""));
+        assertThat(executor.run(Duration.ofNanos(Long.MAX_VALUE), "ok", List.of()))
+                .isEqualTo(new HelmResult(0, "ok\n", ""));
+    }
+
+    @Test
+    void closesStreamsWhenClosingStdinFails() {
+        var process = new FailingStdinProcess();
+        var executor = new FixtureExecutor(process);
+
+        assertThatThrownBy(() -> executor.run(Duration.ofSeconds(1), "capture", List.of()))
+                .isInstanceOf(UncheckedIOException.class);
+
+        assertThat(process.stdout.isClosed()).isTrue();
+        assertThat(process.stderr.isClosed()).isTrue();
+    }
+
+    @Test
     void timesOut() throws Exception {
         var executor = new FixtureExecutor();
 
@@ -67,7 +91,16 @@ class CommandExecutorTest {
 
     private static final class FixtureExecutor implements CommandExecutor {
 
+        private final Process fixedProcess;
         private Process process;
+
+        FixtureExecutor() {
+            this(null);
+        }
+
+        FixtureExecutor(Process fixedProcess) {
+            this.fixedProcess = fixedProcess;
+        }
 
         @Override
         public Map<String, String> environment() {
@@ -76,6 +109,10 @@ class CommandExecutorTest {
 
         @Override
         public Process exec(String command, List<String> args) {
+            if (this.fixedProcess != null) {
+                this.process = this.fixedProcess;
+                return this.fixedProcess;
+            }
             var commandLine = new ArrayList<String>();
             commandLine.add(Path.of(System.getProperty("java.home"), "bin", "java").toString());
             commandLine.add("-cp");
@@ -94,6 +131,77 @@ class CommandExecutorTest {
 
         Process lastProcess() {
             return this.process;
+        }
+    }
+
+    private static final class FailingStdinProcess extends Process {
+
+        private final TrackingInputStream stdout = new TrackingInputStream();
+        private final TrackingInputStream stderr = new TrackingInputStream();
+        private final OutputStream stdin = new OutputStream() {
+            @Override
+            public void write(int b) {
+                // Unused: the fixture never writes to stdin.
+            }
+
+            @Override
+            public void close() throws IOException {
+                throw new IOException("stdin close failed");
+            }
+        };
+
+        @Override
+        public OutputStream getOutputStream() {
+            return this.stdin;
+        }
+
+        @Override
+        public InputStream getInputStream() {
+            return this.stdout;
+        }
+
+        @Override
+        public InputStream getErrorStream() {
+            return this.stderr;
+        }
+
+        @Override
+        public int waitFor() {
+            return 0;
+        }
+
+        @Override
+        public int exitValue() {
+            return 0;
+        }
+
+        @Override
+        public void destroy() {
+            // Nothing to terminate: the fixture has no child process.
+        }
+
+        @Override
+        public boolean isAlive() {
+            return false;
+        }
+    }
+
+    private static final class TrackingInputStream extends InputStream {
+
+        private boolean closed;
+
+        @Override
+        public int read() {
+            return -1;
+        }
+
+        @Override
+        public void close() {
+            this.closed = true;
+        }
+
+        boolean isClosed() {
+            return this.closed;
         }
     }
 

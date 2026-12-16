@@ -81,7 +81,7 @@ public interface CommandExecutor {
             stdoutThread.start();
             stderrThread.start();
 
-            var deadlineNanos = timeout == null ? Long.MAX_VALUE : System.nanoTime() + timeout.toNanos();
+            var deadlineNanos = timeout == null ? Long.MAX_VALUE : saturatedDeadlineNanos(timeout);
             if (!awaitProcess(process, timeout, deadlineNanos)) {
                 throw new IllegalStateException("Timed out waiting for Helm process");
             }
@@ -103,16 +103,31 @@ public interface CommandExecutor {
         }
     }
 
+    private static long saturatedDeadlineNanos(Duration timeout) {
+        try {
+            return Math.addExact(System.nanoTime(), timeout.toNanos());
+        } catch (ArithmeticException overflow) {
+            return Long.MAX_VALUE;
+        }
+    }
+
+    private static long remainingNanos(long deadlineNanos) {
+        if (deadlineNanos == Long.MAX_VALUE) {
+            return Long.MAX_VALUE;
+        }
+        return deadlineNanos - System.nanoTime();
+    }
+
     private static boolean awaitProcess(Process process, Duration timeout, long deadlineNanos) throws InterruptedException {
         if (timeout == null) {
             process.waitFor();
             return true;
         }
-        var remainingNanos = deadlineNanos - System.nanoTime();
-        if (remainingNanos <= 0) {
+        var remaining = remainingNanos(deadlineNanos);
+        if (remaining <= 0) {
             return !process.isAlive();
         }
-        return process.waitFor(remainingNanos, TimeUnit.NANOSECONDS);
+        return process.waitFor(remaining, TimeUnit.NANOSECONDS);
     }
 
     private static String awaitOutput(FutureTask<String> output, Duration timeout, long deadlineNanos)
@@ -121,8 +136,8 @@ public interface CommandExecutor {
             if (timeout == null) {
                 return output.get();
             }
-            var remainingNanos = Math.max(0, deadlineNanos - System.nanoTime());
-            return output.get(remainingNanos, TimeUnit.NANOSECONDS);
+            var remaining = Math.max(0, remainingNanos(deadlineNanos));
+            return output.get(remaining, TimeUnit.NANOSECONDS);
         } catch (TimeoutException e) {
             throw new IllegalStateException("Timed out collecting Helm process output");
         } catch (ExecutionException e) {
@@ -156,6 +171,8 @@ public interface CommandExecutor {
             closeQuietly(stderrStream);
             awaitThread(stderrThread, 1, TimeUnit.SECONDS);
         }
+        closeQuietly(stdoutStream);
+        closeQuietly(stderrStream);
     }
 
     private static void terminate(Process process) {
