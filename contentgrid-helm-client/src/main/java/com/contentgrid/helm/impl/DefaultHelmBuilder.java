@@ -39,6 +39,26 @@ public class DefaultHelmBuilder implements HelmBuilder {
     @With
     private Path repositoryConfig;
 
+    /**
+     * The path to a directory for storing cached chart repositories.
+     */
+    @With
+    private Path repositoryCache;
+
+    /**
+     * Create a builder with the given Helm settings and no repository cache.
+     *
+     * @param workingDirectory working directory for Helm commands, or {@code null}
+     * @param kubeConfig path to the kubeconfig file, or {@code null}
+     * @param namespace Kubernetes namespace, or {@code null}
+     * @param dataHome Helm data directory, or {@code null}
+     * @param repositoryConfig path to the repositories configuration file, or {@code null}
+     */
+    public DefaultHelmBuilder(Path workingDirectory, Path kubeConfig, String namespace, Path dataHome,
+            Path repositoryConfig) {
+        this(workingDirectory, kubeConfig, namespace, dataHome, repositoryConfig, null);
+    }
+
     @Override
     @SneakyThrows
     public DefaultHelmBuilder withRepositoryConfigTempFile() {
@@ -75,6 +95,10 @@ public class DefaultHelmBuilder implements HelmBuilder {
 
         if (this.repositoryConfig != null) {
             env.put("HELM_REPOSITORY_CONFIG", this.repositoryConfig.toAbsolutePath().toString());
+        }
+
+        if (this.repositoryCache != null) {
+            env.put("HELM_REPOSITORY_CACHE", this.repositoryCache.toAbsolutePath().toString());
         }
 
         return env;
