@@ -71,6 +71,7 @@ class HelmRunTest {
 
         assertThat(result.exitCode()).isZero();
         assertThat(result.stdout()).contains(cache.toAbsolutePath().toString(), config.toAbsolutePath().toString());
+        assertThat(result.stdout()).contains("HELM_REPOSITORY_CONFIG=\"" + config.toAbsolutePath() + "\"");
         assertThat(result.stdout()).contains("HELM_REPOSITORY_CACHE=\"" + cache.toAbsolutePath() + "\"");
         assertThat(Helm.builder().build().environment()).doesNotContainKey("HELM_REPOSITORY_CACHE");
     }
