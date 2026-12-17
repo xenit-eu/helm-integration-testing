@@ -54,7 +54,7 @@ class DefaultHelmInstallCommand implements HelmInstallCommand {
         // using json output to parse result
         args.addAll(List.of("--output", "json"));
 
-        var stdout = this.executor.call(CMD_INSTALL, args);
+        var stdout = this.executor.run(CMD_INSTALL, args).requireSuccess();
 
         // In case of OCI artifacts, helm likes to insert some additional lines before the JSON response
         // that say the image was pulled, and what it's digest was.

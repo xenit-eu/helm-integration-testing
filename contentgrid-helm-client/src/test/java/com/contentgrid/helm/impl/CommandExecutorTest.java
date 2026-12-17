@@ -3,7 +3,8 @@ package com.contentgrid.helm.impl;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.contentgrid.helm.HelmResult;
+import com.contentgrid.helm.CommandException;
+import com.contentgrid.helm.CommandResult;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -28,17 +29,29 @@ class CommandExecutorTest {
 
         var result = executor.run(Duration.ofSeconds(10), "capture", List.of());
 
-        assertThat(result).isEqualTo(new HelmResult(7, "café\n", "e".repeat(262144)));
+        assertThat(result).isEqualTo(new CommandResult(7, "café\n", "e".repeat(262144)));
     }
 
     @Test
-    void typedCallPreservesContract() throws Exception {
+    void runWithoutTimeoutReturnsRawStdout() throws Exception {
         var executor = new FixtureExecutor();
 
-        assertThat(executor.call("ok")).isEqualTo("ok");
-        assertThatThrownBy(() -> executor.call("fail"))
-                .isInstanceOf(CommandExecutor.CommandException.class)
-                .hasMessage("failure");
+        var result = executor.run("ok", List.of());
+
+        assertThat(result).isEqualTo(new CommandResult(0, "ok\n", ""));
+        assertThat(result.requireSuccess()).isEqualTo("ok\n");
+    }
+
+    @Test
+    void requireSuccessThrowsCommandExceptionOnFailure() {
+        var executor = new FixtureExecutor();
+
+        var result = executor.run("fail", List.of());
+
+        assertThatThrownBy(result::requireSuccess)
+                .isInstanceOf(CommandException.class)
+                .hasMessage("failure")
+                .satisfies(e -> assertThat(((CommandException) e).exitCode()).isEqualTo(7));
     }
 
     @Test
@@ -46,9 +59,9 @@ class CommandExecutorTest {
         var executor = new FixtureExecutor();
 
         assertThat(executor.run(Duration.ofDays(365L * 300), "ok", List.of()))
-                .isEqualTo(new HelmResult(0, "ok\n", ""));
+                .isEqualTo(new CommandResult(0, "ok\n", ""));
         assertThat(executor.run(Duration.ofNanos(Long.MAX_VALUE), "ok", List.of()))
-                .isEqualTo(new HelmResult(0, "ok\n", ""));
+                .isEqualTo(new CommandResult(0, "ok\n", ""));
     }
 
     @Test
@@ -80,6 +93,23 @@ class CommandExecutorTest {
         try {
             scheduler.schedule(caller::interrupt, 200, TimeUnit.MILLISECONDS);
             assertThatThrownBy(() -> executor.run(Duration.ofSeconds(5), "sleep", List.of()))
+                    .isInstanceOf(IllegalStateException.class);
+        } finally {
+            scheduler.shutdownNow();
+        }
+
+        assertThat(Thread.interrupted()).isTrue();
+        assertThat(executor.lastProcess().waitFor(5, TimeUnit.SECONDS)).isTrue();
+    }
+
+    @Test
+    void interruptedWithoutTimeout() throws Exception {
+        var executor = new FixtureExecutor();
+        var caller = Thread.currentThread();
+        var scheduler = Executors.newSingleThreadScheduledExecutor();
+        try {
+            scheduler.schedule(caller::interrupt, 200, TimeUnit.MILLISECONDS);
+            assertThatThrownBy(() -> executor.run("sleep", List.of()))
                     .isInstanceOf(IllegalStateException.class);
         } finally {
             scheduler.shutdownNow();

@@ -25,14 +25,31 @@ For Helm commands without a typed wrapper, such as `dependency build --skip-refr
 `Helm.run(timeout, args...)`. Arguments are passed literally to `helm` without a shell.
 
 ```java
+CommandResult result = helm.run(Duration.ofSeconds(30), "template", "my-chart");
+String manifest = result.requireSuccess(); // unmodified stdout, including final newlines
+```
+
+`run` returns a `CommandResult` with the process exit code and both output streams unmodified as UTF-8,
+including final newlines and nonzero results; it does not throw on a nonzero exit code.
+`CommandResult.requireSuccess()` returns stdout unchanged when the exit code is zero and throws a checked
+`CommandException` on failure. The exception carries the exit code and its message is stderr:
+
+```java
 var result = helm.run(Duration.ofSeconds(30), "template", "missing-chart");
 assertThat(result.exitCode()).isNotZero();
 assertThat(result.stderr()).contains("missing-chart");
+try {
+    result.requireSuccess();
+} catch (CommandException e) {
+    assertThat(e.exitCode()).isEqualTo(result.exitCode());
+    assertThat(e).hasMessage(result.stderr());
+}
 ```
 
-`run` returns the process exit code and both output streams unmodified as UTF-8, including final newlines
-and nonzero results; it does not throw on a nonzero exit code. Process start or I/O failures, timeouts
-and interruption are exceptions.
+Typed commands use the same result contract internally: they run without a process timeout, throw
+`CommandException` on a nonzero exit code, and preserve their line formatting.
+
+Process start or I/O failures, timeouts and interruption are exceptions, not synthetic exit codes.
 
 The `timeout` parameter bounds the process execution and output collection together. When it expires, or
 when the calling thread is interrupted, the process is terminated and `IllegalStateException` is thrown.
