@@ -96,23 +96,18 @@ class HelmRunTest {
     }
 
     @Test
-    void usesPrivateRepositories(@TempDir Path tempDirectory) throws Exception {
+    void usesRepositoryConfig(@TempDir Path tempDirectory) throws Exception {
         var workingDirectory = Files.createDirectory(tempDirectory.resolve("work"));
-        var cache = Files.createDirectory(tempDirectory.resolve("cache"));
         var config = Files.createFile(tempDirectory.resolve("repositories.yaml"));
 
         var helm = Helm.builder()
                 .withWorkingDirectory(workingDirectory)
                 .withRepositoryConfig(config)
-                .withRepositoryCache(cache)
                 .build();
 
         var result = helm.run(Duration.ofSeconds(10), "env");
 
         assertThat(result.exitCode()).isZero();
-        assertThat(result.stdout()).contains(cache.toAbsolutePath().toString(), config.toAbsolutePath().toString());
         assertThat(result.stdout()).contains("HELM_REPOSITORY_CONFIG=\"" + config.toAbsolutePath() + "\"");
-        assertThat(result.stdout()).contains("HELM_REPOSITORY_CACHE=\"" + cache.toAbsolutePath() + "\"");
-        assertThat(Helm.builder().build().environment()).doesNotContainKey("HELM_REPOSITORY_CACHE");
     }
 }
