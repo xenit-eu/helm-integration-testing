@@ -5,6 +5,7 @@ import com.contentgrid.helm.HelmTemplateCommand.TemplateFlagHandler;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.stream.Collectors;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import lombok.SneakyThrows;
@@ -44,9 +45,9 @@ class DefaultHelmTemplateCommand implements HelmTemplateCommand {
             flag.apply(handler);
         });
 
-        var stdout = this.executor.call(CMD_TEMPLATE, args);
+        var stdout = this.executor.run(CMD_TEMPLATE, args).requireSuccess();
 
-        return new TemplateResult(stdout);
+        return new TemplateResult(stdout.lines().collect(Collectors.joining(System.lineSeparator())));
     }
 }
 

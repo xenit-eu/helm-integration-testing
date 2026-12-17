@@ -36,7 +36,7 @@ public class DefaultHelmListCommand implements HelmListCommand {
         args.addAll(List.of("--output", "json"));
         args.addAll(List.of("--time-format", RFC3339));
 
-        var stdout = String.join(System.lineSeparator(), this.executor.call(CMD_LIST, args));
+        var stdout = this.executor.run(CMD_LIST, args).requireSuccess();
 
         return jsonMapper.readValue(stdout, RELEASES_TYPEREF)
                 .stream().map(HelmRelease.class::cast).toList();

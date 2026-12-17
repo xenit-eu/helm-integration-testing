@@ -2,6 +2,7 @@ package com.contentgrid.helm;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -35,6 +36,40 @@ class HelmRunTest {
     }
 
     @Test
+    void templateReturnsRawOutput(@TempDir Path workingDirectory) throws Exception {
+        Files.writeString(workingDirectory.resolve("Chart.yaml"), """
+                apiVersion: v2
+                name: test
+                type: application
+                version: 1.2.3
+                appVersion: "5.6.7"
+                """);
+        var templates = Files.createDirectories(workingDirectory.resolve("templates"));
+        Files.writeString(templates.resolve("configmap.yaml"), """
+                apiVersion: v1
+                kind: ConfigMap
+                metadata:
+                  name: test
+                """);
+        var helm = Helm.builder()
+                .withWorkingDirectory(workingDirectory)
+                .build();
+
+        CommandResult result = helm.run(Duration.ofSeconds(30), "template", "release", ".");
+
+        var expected = """
+                ---
+                # Source: test/templates/configmap.yaml
+                apiVersion: v1
+                kind: ConfigMap
+                metadata:
+                  name: test
+                """;
+        assertThat(result).isEqualTo(new CommandResult(0, expected, ""));
+        assertThat(result.requireSuccess()).isEqualTo(expected);
+    }
+
+    @Test
     void failedTemplate(@TempDir Path workingDirectory) {
         var helm = Helm.builder()
                 .withWorkingDirectory(workingDirectory)
@@ -44,6 +79,10 @@ class HelmRunTest {
 
         assertThat(result.exitCode()).isNotZero();
         assertThat(result.stderr()).contains("missing-chart");
+        assertThatThrownBy(result::requireSuccess)
+                .isInstanceOf(CommandException.class)
+                .hasMessage(result.stderr())
+                .satisfies(e -> assertThat(((CommandException) e).exitCode()).isEqualTo(result.exitCode()));
     }
 
     @Test
@@ -52,6 +91,7 @@ class HelmRunTest {
 
         assertThatIllegalArgumentException().isThrownBy(() -> helm.run(Duration.ZERO, "version"));
         assertThatIllegalArgumentException().isThrownBy(() -> helm.run(Duration.ofSeconds(-1), "version"));
+        assertThatIllegalArgumentException().isThrownBy(() -> helm.run(null, "version"));
         assertThatIllegalArgumentException().isThrownBy(() -> helm.run(Duration.ofSeconds(1)));
     }
 
