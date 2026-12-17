@@ -22,7 +22,7 @@ class DefaultDenyCiliumK3sContainerCustomizerTest extends AbstractK3sContainerCu
         // We should not have access to the kubernetes API, because there is a default-deny policy installed
         assertScript(client, "bitnami/kubectl", """
                 set -ex
-                if kubectl api-resources; then
+                if kubectl api-resources --request-timeout=5s; then
                     exit 1
                 else
                     exit 0

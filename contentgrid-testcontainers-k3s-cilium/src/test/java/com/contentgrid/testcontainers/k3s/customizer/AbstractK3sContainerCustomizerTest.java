@@ -105,7 +105,8 @@ public abstract class AbstractK3sContainerCustomizerTest {
 
         new KubernetesResourceWaiter(kubernetesClient)
                 .jobs(ResourceMatcher.named(job.getMetadata().getName()).inNamespace(ns.getMetadata().getName()))
-                .await(await -> await.atMost(1, TimeUnit.MINUTES))
+                // Allow time for slow cold image pulls without leaving the wait unbounded
+                .await(await -> await.atMost(2, TimeUnit.MINUTES))
                 .close();
 
         kubernetesClient.namespaces().withName(ns.getMetadata().getName()).delete();
