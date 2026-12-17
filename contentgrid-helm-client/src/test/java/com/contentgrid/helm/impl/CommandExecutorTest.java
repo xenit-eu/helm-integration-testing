@@ -8,6 +8,8 @@ import com.contentgrid.helm.CommandResult;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.io.PipedInputStream;
+import java.io.PipedOutputStream;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
@@ -66,14 +68,49 @@ class CommandExecutorTest {
 
     @Test
     void closesStreamsWhenClosingStdinFails() {
-        var process = new FailingStdinProcess();
+        var stdout = new TrackingInputStream();
+        var stderr = new TrackingInputStream();
+        var process = new FixedProcess(stdout, stderr, new OutputStream() {
+            @Override
+            public void write(int b) {
+                // Unused: the fixture never writes to stdin.
+            }
+
+            @Override
+            public void close() throws IOException {
+                throw new IOException("stdin close failed");
+            }
+        });
         var executor = new FixtureExecutor(process);
 
         assertThatThrownBy(() -> executor.run(Duration.ofSeconds(1), "capture", List.of()))
                 .isInstanceOf(UncheckedIOException.class);
 
-        assertThat(process.stdout.isClosed()).isTrue();
-        assertThat(process.stderr.isClosed()).isTrue();
+        assertThat(stdout.isClosed()).isTrue();
+        assertThat(stderr.isClosed()).isTrue();
+    }
+
+    @Test
+    void timesOutCollectingOutputAfterExit() throws Exception {
+        try (var stdoutWriter = new PipedOutputStream()) {
+            var process = new FixedProcess(new PipedInputStream(stdoutWriter), new TrackingInputStream());
+            var executor = new FixtureExecutor(process);
+
+            assertThatThrownBy(() -> executor.run(Duration.ofMillis(200), "capture", List.of()))
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessageContaining("Timed out");
+        }
+    }
+
+    @Test
+    void propagatesOutputReadFailure() {
+        var failure = new IOException("stdout read failed");
+        var process = new FixedProcess(new FailingInputStream(failure), new TrackingInputStream());
+        var executor = new FixtureExecutor(process);
+
+        assertThatThrownBy(() -> executor.run("capture", List.of()))
+                .isInstanceOf(UncheckedIOException.class)
+                .hasCause(failure);
     }
 
     @Test
@@ -164,21 +201,21 @@ class CommandExecutorTest {
         }
     }
 
-    private static final class FailingStdinProcess extends Process {
+    private static final class FixedProcess extends Process {
 
-        private final TrackingInputStream stdout = new TrackingInputStream();
-        private final TrackingInputStream stderr = new TrackingInputStream();
-        private final OutputStream stdin = new OutputStream() {
-            @Override
-            public void write(int b) {
-                // Unused: the fixture never writes to stdin.
-            }
+        private final InputStream stdout;
+        private final InputStream stderr;
+        private final OutputStream stdin;
 
-            @Override
-            public void close() throws IOException {
-                throw new IOException("stdin close failed");
-            }
-        };
+        FixedProcess(InputStream stdout, InputStream stderr) {
+            this(stdout, stderr, OutputStream.nullOutputStream());
+        }
+
+        FixedProcess(InputStream stdout, InputStream stderr, OutputStream stdin) {
+            this.stdout = stdout;
+            this.stderr = stderr;
+            this.stdin = stdin;
+        }
 
         @Override
         public OutputStream getOutputStream() {
@@ -213,6 +250,20 @@ class CommandExecutorTest {
         @Override
         public boolean isAlive() {
             return false;
+        }
+    }
+
+    private static final class FailingInputStream extends InputStream {
+
+        private final IOException failure;
+
+        FailingInputStream(IOException failure) {
+            this.failure = failure;
+        }
+
+        @Override
+        public int read() throws IOException {
+            throw this.failure;
         }
     }
 
