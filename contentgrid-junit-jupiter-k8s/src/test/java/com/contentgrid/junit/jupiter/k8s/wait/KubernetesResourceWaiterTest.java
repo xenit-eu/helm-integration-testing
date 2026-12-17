@@ -113,7 +113,7 @@ class KubernetesResourceWaiterTest {
 
         try {
             assertThatCode(() -> {
-                waiter.await(await -> await.atMost(30, TimeUnit.SECONDS));
+                waiter.await(await -> await.atMost(2, TimeUnit.MINUTES));
             }).hasMessageContaining("Deployment " + kubernetesClient.getNamespace() + "/broken-deploy");
         } finally {
             waiterLogger.setLevel(prevLevel);

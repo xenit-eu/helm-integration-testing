@@ -16,6 +16,7 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse.BodySubscribers;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.concurrent.TimeUnit;
 import org.assertj.core.util.Arrays;
 import org.awaitility.Awaitility;
@@ -141,6 +142,8 @@ class ProxyK3sContainerCustomizerTest extends AbstractK3sContainerCustomizerTest
             customizers.configure(TraefikIngressK3sContainerCustomizer.class);
             customizers.configure(ClusterDomainsK3sContainerCustomizer.class, dns -> dns.withDomains("ingress.test"));
             customizers.configure(DefaultDenyCiliumK3sContainerCustomizer.class);
+            // Cilium, Traefik and proxy startup share this fixture, so allow a wider test-only deadline
+            customizers.customize(c -> c.withStartupTimeout(Duration.ofMinutes(6)));
         });
 
         var client = createClientFromContainer(container);
