@@ -27,7 +27,7 @@ class DefaultHelmRepositoryCommand implements HelmRepositoryCommand {
     @Override
     @SneakyThrows
     public List<HelmRepository> list() {
-        var stdout = this.executor.run(CMD_REPOSITORY, List.of("list", "--output", "json")).requireSuccess();
+        var stdout = this.executor.run(CMD_REPOSITORY, "list", "--output", "json").requireSuccess();
 
         return this.jsonMapper.readValue(stdout, TYPEREF_REPOSITORIES)
                 .stream().map(HelmRepository.class::cast).toList();
@@ -36,7 +36,7 @@ class DefaultHelmRepositoryCommand implements HelmRepositoryCommand {
     @Override
     @SneakyThrows
     public void add(@NonNull String name, @NonNull URI repository) {
-        this.executor.run(CMD_REPOSITORY, List.of("add", name, repository.toString())).requireSuccess();
+        this.executor.run(CMD_REPOSITORY, "add", name, repository.toString()).requireSuccess();
     }
 }
 

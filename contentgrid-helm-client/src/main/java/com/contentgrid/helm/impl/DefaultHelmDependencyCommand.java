@@ -21,7 +21,7 @@ class DefaultHelmDependencyCommand implements HelmDependencyCommand {
     @Override
     @SneakyThrows
     public List<HelmDependency> list(String chart) {
-        var stdout = this.executor.run(CMD_DEPENDENCY, List.of("list", chart)).requireSuccess();
+        var stdout = this.executor.run(CMD_DEPENDENCY, "list", chart).requireSuccess();
         var normalized = stdout.lines().collect(Collectors.joining(System.lineSeparator()));
         return Arrays.stream(normalized.split(System.lineSeparator()))
                 .skip(1) // skip header
@@ -41,7 +41,7 @@ class DefaultHelmDependencyCommand implements HelmDependencyCommand {
     @Override
     @SneakyThrows
     public void build(@NonNull String chart) {
-        this.executor.run(CMD_DEPENDENCY, List.of("build", chart)).requireSuccess();
+        this.executor.run(CMD_DEPENDENCY, "build", chart).requireSuccess();
     }
 
     private static HelmDependency createHelmDependency(String name, String version, String repository, String status) {

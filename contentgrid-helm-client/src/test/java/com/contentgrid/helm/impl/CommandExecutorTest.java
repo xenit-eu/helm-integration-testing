@@ -35,6 +35,15 @@ class CommandExecutorTest {
     }
 
     @Test
+    void varargsPreserveArgumentBoundaries() throws CommandException {
+        var executor = new FixtureExecutor();
+
+        var result = executor.run("echo", "--name", "my chart", "");
+
+        assertThat(result.requireSuccess()).isEqualTo("echo\n--name\nmy chart\n");
+    }
+
+    @Test
     void runWithoutTimeoutReturnsRawStdout() throws Exception {
         var executor = new FixtureExecutor();
 
@@ -48,7 +57,7 @@ class CommandExecutorTest {
     void requireSuccessThrowsCommandExceptionOnFailure() {
         var executor = new FixtureExecutor();
 
-        var result = executor.run("fail", List.of());
+        var result = executor.run("fail");
 
         assertThatThrownBy(result::requireSuccess)
                 .isInstanceOf(CommandException.class)
@@ -108,7 +117,7 @@ class CommandExecutorTest {
         var process = new FixedProcess(new FailingInputStream(failure), new TrackingInputStream());
         var executor = new FixtureExecutor(process);
 
-        assertThatThrownBy(() -> executor.run("capture", List.of()))
+        assertThatThrownBy(() -> executor.run("capture"))
                 .isInstanceOf(UncheckedIOException.class)
                 .hasCause(failure);
     }
@@ -146,7 +155,7 @@ class CommandExecutorTest {
         var scheduler = Executors.newSingleThreadScheduledExecutor();
         try {
             scheduler.schedule(caller::interrupt, 200, TimeUnit.MILLISECONDS);
-            assertThatThrownBy(() -> executor.run("sleep", List.of()))
+            assertThatThrownBy(() -> executor.run("sleep"))
                     .isInstanceOf(IllegalStateException.class);
         } finally {
             scheduler.shutdownNow();
@@ -298,6 +307,7 @@ class CommandExecutorTest {
                     System.in.readAllBytes();
                     System.exit(7);
                 }
+                case "echo" -> System.out.print(String.join("\n", args));
                 case "ok" -> {
                     System.out.write("ok\n".getBytes(StandardCharsets.UTF_8));
                     System.out.flush();
