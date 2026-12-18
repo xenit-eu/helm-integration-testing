@@ -17,6 +17,17 @@ public interface CommandExecutor {
     Process exec(String command, List<String> args);
 
     /**
+     * Varargs convenience overload of {@link #run(String, List)}.
+     *
+     * @param command command to execute
+     * @param args arguments passed literally to the command
+     * @return process exit code and captured output
+     */
+    default CommandResult run(String command, String... args) {
+        return run(command, List.of(args));
+    }
+
+    /**
      * Execute a command without a process timeout and capture its stdout and stderr separately as UTF-8.
      *
      * @param command command to execute
