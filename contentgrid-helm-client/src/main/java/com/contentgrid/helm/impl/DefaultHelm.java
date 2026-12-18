@@ -1,5 +1,6 @@
 package com.contentgrid.helm.impl;
 
+import com.contentgrid.helm.CommandResult;
 import com.contentgrid.helm.Helm;
 import com.contentgrid.helm.HelmDependencyCommand;
 import com.contentgrid.helm.HelmInstallCommand;
@@ -7,6 +8,8 @@ import com.contentgrid.helm.HelmListCommand;
 import com.contentgrid.helm.HelmRepositoryCommand;
 import com.contentgrid.helm.HelmTemplateCommand;
 import com.contentgrid.helm.HelmUninstallCommand;
+import java.time.Duration;
+import java.util.Arrays;
 import java.util.Map;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
@@ -53,6 +56,14 @@ class DefaultHelm implements Helm {
     @Override
     public HelmTemplateCommand template() {
         return new DefaultHelmTemplateCommand(this.executor, this.jsonMapper);
+    }
+
+    @Override
+    public CommandResult run(Duration timeout, String... args) {
+        if (args == null || args.length == 0) {
+            throw new IllegalArgumentException("command is required");
+        }
+        return this.executor.run(timeout, args[0], Arrays.asList(args).subList(1, args.length));
     }
 
     @Override

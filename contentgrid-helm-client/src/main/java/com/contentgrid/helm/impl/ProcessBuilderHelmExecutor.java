@@ -1,5 +1,6 @@
 package com.contentgrid.helm.impl;
 
+import com.contentgrid.helm.CommandResult;
 import java.io.File;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -50,11 +51,13 @@ class ProcessBuilderHelmExecutor implements CommandExecutor {
     }
 
     @Override
-    public String call(String command, List<String> args) throws CommandException {
-        var stdout = CommandExecutor.super.call(command, args);
+    public CommandResult run(String command, List<String> args) {
+        var result = CommandExecutor.super.run(command, args);
 
-        log.debug("{}", stdout);
+        if (result.exitCode() == 0) {
+            log.debug("{}", result.stdout().lines().collect(Collectors.joining(System.lineSeparator())));
+        }
 
-        return stdout;
+        return result;
     }
 }
