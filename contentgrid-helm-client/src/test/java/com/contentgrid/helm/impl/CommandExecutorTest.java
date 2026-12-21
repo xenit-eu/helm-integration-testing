@@ -28,6 +28,20 @@ import org.junit.jupiter.api.condition.OS;
 class CommandExecutorTest {
 
     @Test
+    void rejectsInvalidArgumentsBeforeStartingProcess() {
+        var executor = new FixtureExecutor();
+        var timeout = Duration.ofSeconds(1);
+
+        assertThatThrownBy(() -> executor.run("", List.of())).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> executor.run(timeout, null, List.of())).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> executor.run("ok", (List<String>) null)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> executor.run(timeout, "ok", null)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> executor.run(Duration.ZERO, "ok", List.of()))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThat(executor.lastProcess()).isNull();
+    }
+
+    @Test
     void capturesBothStreams() {
         var executor = new FixtureExecutor();
 

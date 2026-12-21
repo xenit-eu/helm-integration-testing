@@ -37,7 +37,7 @@ public interface CommandExecutor {
      * @throws IllegalStateException if the command is interrupted
      */
     default CommandResult run(String command, List<String> args) {
-        return ProcessRunner.run(this, command, args, null);
+        return ProcessRunner.run(startProcess(command, args), null);
     }
 
     /**
@@ -54,6 +54,16 @@ public interface CommandExecutor {
         if (timeout == null || timeout.isZero() || timeout.isNegative()) {
             throw new IllegalArgumentException("timeout must be positive");
         }
-        return ProcessRunner.run(this, command, args, timeout);
+        return ProcessRunner.run(startProcess(command, args), timeout);
+    }
+
+    private Process startProcess(String command, List<String> args) {
+        if (command == null || command.isEmpty()) {
+            throw new IllegalArgumentException("command is required");
+        }
+        if (args == null) {
+            throw new IllegalArgumentException("args must not be null");
+        }
+        return exec(command, args);
     }
 }

@@ -6,7 +6,6 @@ import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
-import java.util.List;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
@@ -21,14 +20,7 @@ final class ProcessRunner {
     private ProcessRunner() {
     }
 
-    static CommandResult run(CommandExecutor executor, String command, List<String> args, Duration timeout) {
-        if (command == null || command.isEmpty()) {
-            throw new IllegalArgumentException("command is required");
-        }
-        if (args == null) {
-            throw new IllegalArgumentException("args must not be null");
-        }
-        var process = executor.exec(command, args);
+    static CommandResult run(Process process, Duration timeout) {
         var stdoutStream = process.getInputStream();
         var stderrStream = process.getErrorStream();
         var descendants = ConcurrentHashMap.<ProcessHandle>newKeySet();
