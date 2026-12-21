@@ -2,6 +2,7 @@ package com.contentgrid.helm.impl;
 
 import com.contentgrid.helm.CommandResult;
 import java.time.Duration;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 
@@ -38,6 +39,21 @@ public interface CommandExecutor {
      */
     default CommandResult run(String command, List<String> args) {
         return ProcessRunner.run(startProcess(command, args), null);
+    }
+
+    /**
+     * Varargs convenience overload of {@link #run(Duration, String, List)}.
+     *
+     * @param timeout maximum time for the process and output collection; must be positive
+     * @param args command followed by its literal arguments
+     * @return process exit code and captured output
+     * @throws IllegalArgumentException if the timeout is not positive or the command is missing
+     */
+    default CommandResult run(Duration timeout, String... args) {
+        if (args == null || args.length == 0) {
+            throw new IllegalArgumentException("command is required");
+        }
+        return run(timeout, args[0], Arrays.asList(args).subList(1, args.length));
     }
 
     /**

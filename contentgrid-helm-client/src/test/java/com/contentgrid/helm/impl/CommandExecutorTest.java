@@ -32,6 +32,8 @@ class CommandExecutorTest {
         var executor = new FixtureExecutor();
         var timeout = Duration.ofSeconds(1);
 
+        assertThatThrownBy(() -> executor.run(timeout)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> executor.run(timeout, (String[]) null)).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> executor.run("", List.of())).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> executor.run(timeout, null, List.of())).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> executor.run("ok", (List<String>) null)).isInstanceOf(IllegalArgumentException.class);
@@ -55,6 +57,15 @@ class CommandExecutorTest {
         var executor = new FixtureExecutor();
 
         var result = executor.run("echo", "--name", "my chart", "");
+
+        assertThat(result.requireSuccess()).isEqualTo("echo\n--name\nmy chart\n");
+    }
+
+    @Test
+    void timedVarargsPreserveArgumentBoundaries() throws CommandException {
+        var executor = new FixtureExecutor();
+
+        var result = executor.run(Duration.ofSeconds(5), "echo", "--name", "my chart", "");
 
         assertThat(result.requireSuccess()).isEqualTo("echo\n--name\nmy chart\n");
     }
