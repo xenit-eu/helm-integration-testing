@@ -17,4 +17,7 @@ public interface HelmBuilder {
     HelmBuilder withDataHome(Path dataHome);
 
     HelmBuilder withRepositoryConfig(Path repositoryConfig);
+
+    /** Set the directory used for Helm's repository index cache. */
+    HelmBuilder withRepositoryCache(Path repositoryCache);
 }

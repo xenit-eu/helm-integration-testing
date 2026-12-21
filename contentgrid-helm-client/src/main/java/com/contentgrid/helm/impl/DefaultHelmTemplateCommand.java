@@ -1,10 +1,12 @@
 package com.contentgrid.helm.impl;
 
+import com.contentgrid.helm.CommandResult;
 import com.contentgrid.helm.HelmTemplateCommand;
 import com.contentgrid.helm.HelmTemplateCommand.TemplateFlagHandler;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.stream.Collectors;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import lombok.SneakyThrows;
@@ -21,32 +23,33 @@ class DefaultHelmTemplateCommand implements HelmTemplateCommand {
     private final JsonMapper jsonMapper;
 
     @Override
+    @SneakyThrows
     public TemplateResult chart(String name, String chart, TemplateFlag... options) {
-        return this.exec(name != null ? name : "", chart, List.of(options));
+        var stdout = tryChart(name, chart, options).requireSuccess();
+        return new TemplateResult(stdout.lines().collect(Collectors.joining(System.lineSeparator())));
     }
 
-    @SneakyThrows
-    private TemplateResult exec(@NonNull String name, @NonNull String chart, @NonNull List<TemplateFlag> flags) {
+    @Override
+    public CommandResult tryChart(String name, @NonNull String chart, TemplateFlag... flags) {
 
         List<String> args = new ArrayList<>();
 
         // name is optional with --generate-name
-        if (!name.isEmpty()) {
+        boolean hasName = name != null && !name.isEmpty();
+        if (hasName) {
             args.add(name);
         }
 
         // chart reference is required
         args.add(chart);
 
-        var handler = new DefaultTemplateFlagHandler(args, jsonMapper, !name.isEmpty());
+        var handler = new DefaultTemplateFlagHandler(args, jsonMapper, hasName);
 
-        flags.forEach(flag -> {
+        for (var flag : flags) {
             flag.apply(handler);
-        });
+        }
 
-        var stdout = this.executor.call(CMD_TEMPLATE, args);
-
-        return new TemplateResult(stdout);
+        return this.executor.run(CMD_TEMPLATE, args);
     }
 }
 

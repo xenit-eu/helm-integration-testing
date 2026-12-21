@@ -27,7 +27,7 @@ public class DefaultHelmUninstallCommand implements HelmUninstallCommand {
             option.apply(handler);
         }
 
-        executor.call(CMD_UNINSTALL, args);
+        executor.run(CMD_UNINSTALL, args).requireSuccess();
 
         return new UninstallResult() {
         };
