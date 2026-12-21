@@ -1,6 +1,5 @@
 package com.contentgrid.helm.impl;
 
-import com.contentgrid.helm.CommandResult;
 import com.contentgrid.helm.Helm;
 import com.contentgrid.helm.HelmDependencyCommand;
 import com.contentgrid.helm.HelmInstallCommand;
@@ -8,6 +7,7 @@ import com.contentgrid.helm.HelmListCommand;
 import com.contentgrid.helm.HelmRepositoryCommand;
 import com.contentgrid.helm.HelmTemplateCommand;
 import com.contentgrid.helm.HelmUninstallCommand;
+import com.contentgrid.helm.HelmUpgradeCommand;
 import java.time.Duration;
 import java.util.Map;
 import lombok.NonNull;
@@ -21,7 +21,7 @@ class DefaultHelm implements Helm {
 
 
     @NonNull
-    private final CommandExecutor executor;
+    private final ProcessBuilderHelmExecutor executor;
 
     @NonNull
     private final JsonMapper jsonMapper;
@@ -58,8 +58,13 @@ class DefaultHelm implements Helm {
     }
 
     @Override
-    public CommandResult run(Duration timeout, String... args) {
-        return this.executor.run(timeout, args);
+    public Helm withProcessTimeout(Duration timeout) {
+        return new DefaultHelm(executor.withProcessTimeout(timeout), jsonMapper);
+    }
+
+    @Override
+    public HelmUpgradeCommand upgrade() {
+        return new DefaultHelmUpgradeCommand(this.executor, this.jsonMapper);
     }
 
     @Override

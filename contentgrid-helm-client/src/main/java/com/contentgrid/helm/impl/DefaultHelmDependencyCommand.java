@@ -3,6 +3,7 @@ package com.contentgrid.helm.impl;
 import com.contentgrid.helm.HelmDependencyCommand;
 import com.contentgrid.helm.HelmDependencyCommand.HelmDependency;
 import java.net.URI;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -39,9 +40,18 @@ class DefaultHelmDependencyCommand implements HelmDependencyCommand {
     }
 
     @Override
-    @SneakyThrows
     public void build(@NonNull String chart) {
-        this.executor.run(CMD_DEPENDENCY, "build", chart).requireSuccess();
+        build(chart, new DependencyOption[0]);
+    }
+
+    @Override
+    @SneakyThrows
+    public void build(String chart, DependencyOption... options) {
+        var args = new ArrayList<>(List.of("build", chart));
+        for (var option : options) {
+            option.apply(flags -> args.addAll(List.of(flags)));
+        }
+        this.executor.run(CMD_DEPENDENCY, args).requireSuccess();
     }
 
     private static HelmDependency createHelmDependency(String name, String version, String repository, String status) {

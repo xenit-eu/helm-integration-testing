@@ -39,6 +39,14 @@ public class DefaultHelmBuilder implements HelmBuilder {
     @With
     private Path repositoryConfig;
 
+    @With
+    private Path repositoryCache;
+
+    public DefaultHelmBuilder(Path workingDirectory, Path kubeConfig, String namespace, Path dataHome,
+            Path repositoryConfig) {
+        this(workingDirectory, kubeConfig, namespace, dataHome, repositoryConfig, null);
+    }
+
     @Override
     @SneakyThrows
     public DefaultHelmBuilder withRepositoryConfigTempFile() {
@@ -75,6 +83,10 @@ public class DefaultHelmBuilder implements HelmBuilder {
 
         if (this.repositoryConfig != null) {
             env.put("HELM_REPOSITORY_CONFIG", this.repositoryConfig.toAbsolutePath().toString());
+        }
+
+        if (this.repositoryCache != null) {
+            env.put("HELM_REPOSITORY_CACHE", this.repositoryCache.toAbsolutePath().toString());
         }
 
         return env;

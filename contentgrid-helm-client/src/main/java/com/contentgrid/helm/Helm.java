@@ -14,24 +14,18 @@ public interface Helm {
 
     HelmInstallCommand install();
 
+    HelmUpgradeCommand upgrade();
+
     HelmUninstallCommand uninstall();
 
     HelmTemplateCommand template();
 
     /**
-     * Run a Helm command with a process timeout and capture both output streams.
-     * Arguments are passed literally, without a shell or the Helm executable name.
-     * The timeout bounds the process execution and output collection together, and is
-     * separate from Helm's own {@code --timeout} flag.
-     *
-     * @param timeout maximum time to wait for the process and its output collection; must be positive
-     * @param args command and arguments passed to Helm
-     * @return process exit code and unmodified UTF-8 stdout and stderr; call {@link CommandResult#requireSuccess()}
-     *         to obtain stdout or throw {@link CommandException} on a nonzero exit code
-     * @throws IllegalArgumentException if timeout is not positive or no command argument is given
-     * @throws IllegalStateException if the process times out or is interrupted
+     * Return a copy with a positive time limit for process execution and output collection.
+     * The original client is unchanged. This is independent of Helm's --timeout flag.
+     * Commands throw IllegalStateException on timeout. By default there is no process timeout.
      */
-    CommandResult run(Duration timeout, String... args);
+    Helm withProcessTimeout(Duration timeout);
 
     /**
      * Readonly view of the environment variables

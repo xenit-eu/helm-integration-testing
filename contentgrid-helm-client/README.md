@@ -19,38 +19,49 @@ var result = helm.install()
         );
 ```
 
-## Running arbitrary Helm commands
+## Building chart dependencies
 
-For Helm commands without a typed wrapper, such as `dependency build --skip-refresh` or `template`, use
-`Helm.run(timeout, args...)`. Arguments are passed literally to `helm` without a shell.
-
-```java
-CommandResult result = helm.run(Duration.ofSeconds(30), "template", "my-chart");
-String manifest = result.requireSuccess(); // unmodified stdout, including final newlines
-```
-
-`run` returns a `CommandResult` with the process exit code and both output streams unmodified as UTF-8,
-including final newlines and nonzero results; it does not throw on a nonzero exit code.
-`CommandResult.requireSuccess()` returns stdout unchanged when the exit code is zero and throws a checked
-`CommandException` on failure. The exception carries the exit code and its message is stderr:
+For a staged chart, use a separate repository configuration file and cache directory.
+`skipRefresh()` skips refreshing repository indexes during the build.
 
 ```java
-var result = helm.run(Duration.ofSeconds(30), "template", "missing-chart");
-assertThat(result.exitCode()).isNotZero();
-assertThat(result.stderr()).contains("missing-chart");
-try {
-    result.requireSuccess();
-} catch (CommandException e) {
-    assertThat(e.exitCode()).isEqualTo(result.exitCode());
-    assertThat(e).hasMessage(result.stderr());
-}
+var local = Helm.builder()
+        .withWorkingDirectory(workDirectory)
+        .withRepositoryConfig(repositoryConfig)
+        .withRepositoryCache(repositoryCache)
+        .build()
+        .withProcessTimeout(Duration.ofMinutes(2));
+local.dependency().build(chartPath, DependencyOption.skipRefresh());
 ```
 
-Typed commands use the same result contract internally: they run without a process timeout, throw
-`CommandException` on a nonzero exit code, and preserve their line formatting.
+## Upgrading an existing release
 
-Process start or I/O failures, timeouts and interruption are exceptions, not synthetic exit codes.
+```java
+helm.withProcessTimeout(Duration.ofMinutes(10)).upgrade().chart("my-release", chartPath,
+        UpgradeOption.namespace("apps"),
+        UpgradeOption.values(valuesFile),
+        UpgradeOption.timeout("8m"));
+```
 
-The `timeout` parameter bounds the process execution and output collection together. When it expires, or
-when the calling thread is interrupted, the process is terminated and `IllegalStateException` is thrown.
-This process timeout is separate from Helm's own `--timeout` flag, which limits Helm operations.
+`withProcessTimeout` returns a copy that retains the working directory and environment, including
+`KUBECONFIG`. The positive duration limits process execution and output collection together.
+The default client has no process timeout. Helm's `--timeout` limits individual Kubernetes operations.
+
+## Inspecting template failures
+
+Use `template().chart(...)` for normalized output and automatic failure on nonzero exit.
+Use `tryChart(...)` to inspect the exit code and both UTF-8 streams, including final newlines.
+`arguments(...)` passes additional flags literally, without a shell.
+
+```java
+var result = local.template().tryChart("demo", chartPath.toString(),
+        TemplateFlag.namespace("apps"),
+        TemplateFlag.values(valuesFile),
+        TemplateFlag.arguments("--set-string", "message=hello world"));
+assertThat(result.exitCode()).isZero();
+assertThat(result.stdout()).contains("hello world");
+```
+
+`result.requireSuccess()` returns raw stdout or throws `CommandException` with the exit code and
+stderr. Process startup and I/O failures throw `UncheckedIOException`. Timeouts and interruption
+trigger cleanup and throw `IllegalStateException`.

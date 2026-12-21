@@ -1,6 +1,7 @@
 package com.contentgrid.helm;
 
 import com.contentgrid.helm.HelmInstallCommand.InstallOptionsHandler;
+import java.io.UncheckedIOException;
 import java.nio.file.Path;
 import java.util.Map;
 import lombok.Value;
@@ -9,6 +10,12 @@ public interface HelmTemplateCommand {
 
     TemplateResult chart(String name, String chart, TemplateFlag... flags);
 
+    /**
+     * Render a chart and return its exit code and unmodified output streams, including on nonzero exit.
+     * @throws UncheckedIOException if the process cannot start or its streams cannot be read
+     * @throws IllegalStateException on timeout or interruption
+     */
+    CommandResult tryChart(String name, String chart, TemplateFlag... flags);
 
     interface TemplateFlag {
 
@@ -20,6 +27,15 @@ public interface HelmTemplateCommand {
 
         static TemplateFlag values(Map<String, Object> values) {
             return handler -> handler.values(values);
+        }
+
+        static TemplateFlag values(Path file) {
+            return handler -> handler.values(file);
+        }
+
+        /** Append literal arguments for additional template flags. */
+        static TemplateFlag arguments(String... args) {
+            return handler -> handler.arguments(args);
         }
 
         static TemplateFlag version(String version) {
