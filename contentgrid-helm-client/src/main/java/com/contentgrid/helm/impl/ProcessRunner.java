@@ -7,8 +7,10 @@ import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
@@ -29,23 +31,33 @@ final class ProcessRunner {
         var process = executor.exec(command, args);
         var stdoutStream = process.getInputStream();
         var stderrStream = process.getErrorStream();
-        var readers = Executors.newFixedThreadPool(2, task -> {
-            var thread = new Thread(task, "process-reader");
+        var descendants = ConcurrentHashMap.<ProcessHandle>newKeySet();
+        var workers = Executors.newScheduledThreadPool(3, task -> {
+            var thread = new Thread(task, "process-runner");
             thread.setDaemon(true);
             return thread;
         });
         var completed = false;
         var interrupted = false;
         try {
+            // Once the parent exits, children holding its pipes open are no longer discoverable.
+            if (process.isAlive()) {
+                workers.scheduleWithFixedDelay(() -> {
+                    descendants.removeIf(handle -> !handle.isAlive());
+                    if (process.isAlive()) {
+                        process.descendants().forEach(descendants::add);
+                    }
+                }, 0, 250, TimeUnit.MILLISECONDS);
+            }
             try {
                 process.getOutputStream().close();
             } catch (IOException e) {
                 throw new UncheckedIOException(e);
             }
-            var stdout = CompletableFuture.supplyAsync(() -> readUtf8(stdoutStream), readers);
-            var stderr = CompletableFuture.supplyAsync(() -> readUtf8(stderrStream), readers);
+            var stdout = CompletableFuture.supplyAsync(() -> readUtf8(stdoutStream), workers);
+            var stderr = CompletableFuture.supplyAsync(() -> readUtf8(stderrStream), workers);
             try {
-                var allDone = CompletableFuture.allOf(process.onExit(), stdout, stderr);
+                var allDone = failFastAllOf(process.onExit(), stdout, stderr);
                 if (timeout == null) {
                     allDone.get();
                 } else {
@@ -64,17 +76,32 @@ final class ProcessRunner {
         } finally {
             try {
                 if (!completed) {
-                    terminate(process);
+                    terminate(process, descendants);
+                }
+            } finally {
+                workers.shutdownNow();
+                if (!completed) {
                     closeQuietly(stdoutStream);
                     closeQuietly(stderrStream);
                 }
-            } finally {
-                readers.shutdownNow();
                 if (interrupted) {
                     Thread.currentThread().interrupt();
                 }
             }
         }
+    }
+
+    private static CompletableFuture<Void> failFastAllOf(CompletableFuture<?>... tasks) {
+        var allDone = CompletableFuture.allOf(tasks);
+        // allOf alone delays a reader failure until the process and the other reader finish.
+        for (var task : tasks) {
+            task.whenComplete((result, failure) -> {
+                if (failure != null) {
+                    allDone.completeExceptionally(failure);
+                }
+            });
+        }
+        return allDone;
     }
 
     private static RuntimeException propagate(Throwable failure) {
@@ -100,22 +127,43 @@ final class ProcessRunner {
         }
     }
 
-    private static void terminate(Process process) {
-        if (!process.isAlive()) {
+    private static void terminate(Process process, Set<ProcessHandle> descendants) {
+        if (!process.isAlive() && descendants.isEmpty()) {
             return;
         }
-        process.descendants().forEach(ProcessHandle::destroy);
-        process.destroy();
+        if (process.isAlive()) {
+            process.descendants().forEach(descendants::add);
+        }
+        descendants.forEach(ProcessHandle::destroy);
+        if (process.isAlive()) {
+            process.destroy();
+        }
         try {
-            if (!process.waitFor(1, TimeUnit.SECONDS)) {
-                process.descendants().forEach(ProcessHandle::destroyForcibly);
-                process.destroyForcibly();
-                process.waitFor(1, TimeUnit.SECONDS);
+            if (!awaitExit(process, descendants)) {
+                forceStop(process, descendants);
+                awaitExit(process, descendants);
             }
         } catch (InterruptedException e) {
-            process.descendants().forEach(ProcessHandle::destroyForcibly);
-            process.destroyForcibly();
+            forceStop(process, descendants);
             Thread.currentThread().interrupt();
+        }
+    }
+
+    private static void forceStop(Process process, Set<ProcessHandle> descendants) {
+        descendants.stream().filter(ProcessHandle::isAlive).forEach(ProcessHandle::destroyForcibly);
+        if (process.isAlive()) {
+            process.destroyForcibly();
+        }
+    }
+
+    private static boolean awaitExit(Process process, Set<ProcessHandle> descendants) throws InterruptedException {
+        var exits = descendants.stream().filter(ProcessHandle::isAlive)
+                .map(ProcessHandle::onExit).toArray(CompletableFuture<?>[]::new);
+        try {
+            CompletableFuture.allOf(process.onExit(), CompletableFuture.allOf(exits)).get(1, TimeUnit.SECONDS);
+            return true;
+        } catch (TimeoutException | ExecutionException e) {
+            return false;
         }
     }
 

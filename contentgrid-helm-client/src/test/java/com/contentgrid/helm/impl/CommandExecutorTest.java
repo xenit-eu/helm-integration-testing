@@ -21,6 +21,8 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.condition.EnabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 
 @Timeout(10)
 class CommandExecutorTest {
@@ -120,6 +122,64 @@ class CommandExecutorTest {
         assertThatThrownBy(() -> executor.run("capture"))
                 .isInstanceOf(UncheckedIOException.class)
                 .hasCause(failure);
+    }
+
+    @Test
+    void stopsLiveProcessOnReadFailureWithoutTimeout() throws IOException {
+        var executor = new FixtureExecutor();
+        var process = executor.exec("sleep", List.of());
+        try {
+            process.getInputStream().close();
+            assertThatThrownBy(() -> new FixtureExecutor(process).run("sleep"))
+                    .isInstanceOf(UncheckedIOException.class);
+            assertThat(process.isAlive()).isFalse();
+        } finally {
+            process.destroyForcibly();
+        }
+    }
+
+    @Test
+    void reportsReadFailureWhileOtherStreamIsBlocked() throws IOException {
+        var failure = new IOException("stderr read failed");
+        try (var writer = new PipedOutputStream()) {
+            var process = new FixedProcess(new PipedInputStream(writer), new FailingInputStream(failure));
+            var executor = new FixtureExecutor(process);
+
+            assertThatThrownBy(() -> executor.run(Duration.ofSeconds(1), "capture", List.of()))
+                    .isInstanceOf(UncheckedIOException.class)
+                    .hasCause(failure);
+        }
+    }
+
+    @Test
+    @EnabledOnOs({OS.LINUX, OS.MAC})
+    void killsChildIgnoringTerminationEvenWhenParentExits() throws Exception {
+        assertChildTerminated("wait", Duration.ofMillis(200));
+    }
+
+    @Test
+    @EnabledOnOs({OS.LINUX, OS.MAC})
+    void killsChildHoldingOutputOpenAfterParentExit() throws Exception {
+        assertChildTerminated("read line; sleep 1", Duration.ofSeconds(2));
+    }
+
+    private void assertChildTerminated(String parentAction, Duration timeout) throws Exception {
+        var parent = new ProcessBuilder("sh", "-c",
+                "sh -c 'trap \"\" TERM; echo $$; exec sleep 30' & " + parentAction).start();
+        try {
+            var child = ProcessHandle.of(Long.parseLong(parent.inputReader().readLine())).orElseThrow();
+            try {
+                var executor = new FixtureExecutor(parent);
+                assertThatThrownBy(() -> executor.run(timeout, "sleep", List.of()))
+                        .isInstanceOf(IllegalStateException.class).hasMessageContaining("Timed out");
+                assertThat(parent.isAlive()).isFalse();
+                assertThat(child.isAlive()).isFalse();
+            } finally {
+                child.destroyForcibly();
+            }
+        } finally {
+            parent.destroyForcibly();
+        }
     }
 
     @Test
