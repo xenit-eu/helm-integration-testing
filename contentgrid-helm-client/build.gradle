@@ -16,7 +16,7 @@ repositories {
 }
 
 dependencies {
-    implementation platform("org.springframework.boot:spring-boot-dependencies:4.1.2")
+    implementation platform("org.springframework.boot:spring-boot-dependencies:4.2.0")
     implementation platform("io.fabric8:kubernetes-client-bom:8.0.0")
 
     implementation 'tools.jackson.dataformat:jackson-dataformat-yaml'
